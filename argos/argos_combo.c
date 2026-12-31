@@ -3,10 +3,7 @@
 
 #include "argos.h"
 #include "eeconfig.h"
-#include "eeprom.h"
 #include "keymap_introspection.h"
-#include "nvm_eeprom_eeconfig_internal.h"
-#include "nvm_eeprom_via_internal.h"
 #include "quantum.h"
 #include "raw_hid.h"
 #include "version.h"
@@ -222,14 +219,12 @@ combo_t argos_combo_get(uint8_t index) {
 bool argos_combo_read_eeprom(uint8_t index, argos_combo_t *combo) {
     if (index >= ARGOS_COMBO_ENTRIES)
         return false;
-    argos_read_eeprom(ARGOS_OFFSET_COMBO + index * sizeof(argos_combo_t), combo,
-                      sizeof(argos_combo_t));
+    eeconfig_read_argos_datablock(combo, ARGOS_OFFSET_COMBO + index * sizeof(argos_combo_t), sizeof(argos_combo_t));
     return true;
 }
 
 void argos_combo_write_eeprom(uint8_t index, argos_combo_t *combo) {
     if (index >= ARGOS_COMBO_ENTRIES)
         return;
-    argos_write_eeprom(ARGOS_OFFSET_COMBO + index * sizeof(argos_combo_t),
-                       combo, sizeof(argos_combo_t));
+    eeconfig_update_argos_datablock(combo, ARGOS_OFFSET_COMBO + index * sizeof(argos_combo_t), sizeof(argos_combo_t));
 }

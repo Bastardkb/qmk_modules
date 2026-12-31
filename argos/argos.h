@@ -9,7 +9,7 @@
 #include "util.h"
 
 // Argos protocol version
-#define ARGOS_PROTOCOL_VERSION 0x0007
+#define ARGOS_PROTOCOL_VERSION 0x0008
 #define ARGOS_CMD_PREFIX 0x90 // hopefully something that won't conflict with VIA
 #define QMK_KEYCODES_VERSION_COMPATIBLE_0 0
 #define QMK_KEYCODES_VERSION_COMPATIBLE_1 0
@@ -45,6 +45,31 @@ enum argos_command_id {
     argos_id_set_axis_invert                           = 0x18, // legacy
     argos_id_set_dragscroll_dpi                        = 0x19, // legacy
     argos_id_term_config                           = 0x1A, // sub-command
+    argos_id_led_matrix                                = 0x1B, // sub-command, see led_matrix_config.h
+    argos_id_coach                                     = 0x1C, // sub-command, see bk_coach.h
+    // 0x1D skipped: it was planned for PiP and the webapp may still route it
+    argos_id_radial                                    = 0x1E, // sub-command, see bk_radimenu.h
+    argos_id_user                                      = 0x1F, // sub-command, see bk_user_settings.h
+    argos_id_layer_name                                = 0x20, // sub-command, see argos.c
+    argos_id_keycodes                                  = 0x21, // keycode discovery, see argos.c
+    argos_id_rgb_indicators                            = 0x22, // sub-command, see argos.c
+};
+
+// Keycode discovery: the batch numbers each module fills. 0x00-0x0F is Argos core.
+enum argos_keycode_batch_range {
+    argos_keycode_batch_pointing = 0x10,
+    argos_keycode_batch_radial   = 0x30,
+    argos_keycode_batch_end      = 0x40,
+};
+
+enum argos_command_layer_name_id {
+    argos_id_layer_name_get = 0x01,
+    argos_id_layer_name_set = 0x02,
+};
+
+enum argos_command_rgb_indicators_id {
+    argos_id_rgb_indicators_caps_lock_get = 0x01,
+    argos_id_rgb_indicators_caps_lock_set = 0x02,
 };
 
 enum argos_command_term_id {
@@ -77,6 +102,7 @@ typedef struct PACKED {
 
 typedef struct PACKED {
     bool     has_copied_qmk_config : 1;
+    bool     caps_lock_indicator_off : 1; // inverted: existing configs read 0 and keep the indicator
     uint8_t  themeId;
     bool     has_displayed_welcome_message : 1;
     uint16_t global_tapping_term; // in ms
@@ -84,6 +110,8 @@ typedef struct PACKED {
     uint16_t flow_tap_term;
     uint16_t quick_tap_term;
 } argos_config_t;
+
+extern argos_config_t argos_config;
 
 typedef struct PACKED {
     uint8_t r;
@@ -109,8 +137,6 @@ typedef struct __attribute__((packed)) {
 
 // -------------------------------
 
-__attribute__((weak)) void argos_read_eeprom(uint16_t offset, void *buf, uint16_t size);
-__attribute__((weak)) void argos_write_eeprom(uint16_t offset, const void *buf, uint16_t size);
 void                       keyboard_post_init_argos(void);
 bool                       argos_handle_command(uint8_t *data, uint8_t length);
 void                       argos_raw_hid_send_captured_key(void);
@@ -120,3 +146,6 @@ void                       argos_keycode_tap(uint16_t keycode);
 bool                       argos_tap_dance_read_eeprom(uint8_t index, argos_td_entry_t *entry);
 bool                       argos_tap_dance_write_eeprom(uint8_t index, const argos_td_entry_t *entry);
 bool argos_dispatch_command_terms(uint8_t* command_id, uint8_t* command_data);
+// Fills data = [count, first keycode u16, names] with batch number `batch` of
+// names[] (names[i] is keycode first + i).
+void argos_pack_keycode_names(uint8_t batch, uint16_t first, const char *const names[], uint8_t count, uint8_t *data);

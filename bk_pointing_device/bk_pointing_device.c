@@ -27,7 +27,6 @@
 #include "transactions.h"
 #include <string.h>
 #include "math.h"
-#include "introspection.h"
 #include "bk_pointing_rgb.h"
 
 #ifdef CONSOLE_ENABLE
@@ -43,9 +42,15 @@
 #    include "digitizer.h"
 #endif
 
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+#    include "bk_radimenu.h"
+#endif
+
 #define BK_POINTING_DEVICE_BUFFER_SIZE_DIGITIZER 600
 
-ASSERT_COMMUNITY_MODULES_MIN_API_VERSION(1, 0, 0);
+ASSERT_COMMUNITY_MODULES_MIN_API_VERSION(1, 1, 3); // 1.1.3 for module datablocks
+
+_Static_assert(sizeof(bkpd_config_t) <= EECONFIG_MODULE_BK_POINTING_DEVICE_DATA_SIZE, "pointer config overflows its datablock");
 
 bkpd_config_t g_bkpd_config                  = {0};
 int8_t changing_dpi_settings_for_mode = -1;
@@ -59,12 +64,7 @@ int8_t changing_dpi_settings_for_mode = -1;
  * explicitly set them to `false` in this function.
  */
 static void read_bkpd_config_from_eeprom(void) {
-// TODO: replace with per-module memory management
-#if defined(BK_HAS_POINTING_DEVICE) && defined(COMMUNITY_MODULE_ARGOS_ENABLE)
-    argos_read_eeprom(ARGOS_OFFSET_POINTER_CONFIG, &g_bkpd_config, sizeof(bkpd_config_t));
-#else
-    g_bkpd_config.raw = eeconfig_read_kb() & 0xff;
-#endif
+    eeconfig_read_bk_pointing_device_datablock(&g_bkpd_config, 0, sizeof(g_bkpd_config));
 }
 
 /**
@@ -76,12 +76,7 @@ static void read_bkpd_config_from_eeprom(void) {
  * these across reboots of the board.
  */
 void write_bkpd_config_to_eeprom(void) {
-// TODO: replace with per-module memory management
-#if defined(BK_HAS_POINTING_DEVICE) && defined(COMMUNITY_MODULE_ARGOS_ENABLE)
-    argos_write_eeprom(ARGOS_OFFSET_POINTER_CONFIG, &g_bkpd_config, sizeof(bkpd_config_t));
-#else
-    eeconfig_update_kb(g_bkpd_config.raw);
-#endif
+    eeconfig_update_bk_pointing_device_datablock(&g_bkpd_config, 0, sizeof(g_bkpd_config));
 }
 
 /* -----------------------------------------------------------------------------
@@ -161,6 +156,19 @@ bool bkpd_dispatch_command(uint8_t *command_id, uint8_t *command_data) {
 #endif
     return true; // always ack command
 }
+
+#ifdef COMMUNITY_MODULE_ARGOS_ENABLE
+// Keycode discovery: names of DPI_MOD..INVY, in the order of qmk_module.json.
+void bkpd_keycode_batch(uint8_t batch, uint8_t *data) {
+    static const char *const names[] = {
+        "DPI_MOD",  "DPI_RMOD",     "S_D_MOD",  "S_D_RMOD",     "SNIPING",  "SNP_TOG",      "DRGSCRL",  "DRG_TOG",
+        "CURSOR",   "CUR_TOG",      "PBRIGHT",  "PBRIGHT_TOG",  "PZOOM",    "PZOOM_TOG",    "PVOLUME",  "PVOLUME_TOG",
+        "PTABS",    "PTABS_TOG",    "PHIST",    "PHIST_TOG",    "PCUSTOM1", "PCUSTOM1_TOG", "PCUSTOM2", "PCUSTOM2_TOG",
+        "PCUSTOM3", "PCUSTOM3_TOG", "PCUSTOM4", "PCUSTOM4_TOG", "PCUSTOM5", "PCUSTOM5_TOG", "INVX",     "INVY",
+    };
+    argos_pack_keycode_names(batch, DPI_MOD, names, ARRAY_SIZE(names), data);
+}
+#endif
 
 void bkpd_build_pointing_device_info_command_data(uint8_t *command_data) {
     command_data[0] = pointing_device_type_unknown;
@@ -359,7 +367,7 @@ bool process_record_bk_pointing_device(uint16_t keycode, keyrecord_t *record) {
  * held, the key-up is resolved on layer 0 and the mode never turns off.
  */
 bool is_mouse_record_kb(uint16_t keycode, keyrecord_t *record) {
-    if(keycode >= DPI_MOD && keycode <= PMODE_LAST) {
+    if(keycode >= DPI_MOD && keycode <= INVY) {
         return true;
     }
     return is_mouse_record_user(keycode, record);
@@ -368,16 +376,10 @@ bool is_mouse_record_kb(uint16_t keycode, keyrecord_t *record) {
 
 /**
  * \brief Initialize the pointing device.
- * Manages memory space for Argos an non-Argos configuration.
  * Copies the defined invert x/y axis configuration into dynamic memory.
  */
 void keyboard_post_init_bk_pointing_device(void) {
     read_bkpd_config_from_eeprom();
-    // TODO: replace with per-module memory management
-#ifdef COMMUNITY_MODULE_ARGOS_ENABLE
-#else
-    eeconfig_init_user();
-#endif
     set_auto_mouse_layer(AUTO_MOUSE_DEFAULT_LAYER);
     if (g_bkpd_config.auto_mouse_layer_enabled) {
         set_auto_mouse_enable(true);
@@ -426,6 +428,12 @@ layer_state_t layer_state_set_bk_pointing_device(layer_state_t state) {
 #ifdef POINTING_DEVICE_DRIVER_digitizer
 
 bool digitizer_task_kb(digitizer_t *const digitizer_state) {
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+    // An open radial menu takes the trackpad before any pointer mode, as it does the ball.
+    if (bk_radimenu_digitizer_task(digitizer_state)) {
+        return true;
+    }
+#endif
     static const uint8_t INVALID_ID = 0xff;
     uint8_t contact_count = 0;
     static uint8_t first_contact_id = INVALID_ID;

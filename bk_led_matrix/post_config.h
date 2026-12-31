@@ -14,7 +14,7 @@
 #ifndef LED_MATRIX_MODULE_PIN
 #    error "led_matrix module requires LED_MATRIX_MODULE_PIN"
 #endif
-/* Argos registers the sync RPC and stores the chosen animation. */
+/* Argos registers the sync RPC. */
 #ifndef COMMUNITY_MODULE_ARGOS_ENABLE
 #    error "led_matrix module requires the bastardkb/argos module"
 #endif
@@ -30,6 +30,12 @@
 #endif
 #ifndef LED_MATRIX_MODULE_OFF_MS
 #    define LED_MATRIX_MODULE_OFF_MS 120000 // 2 minutes
+#endif
+/* 1..255, until one is set over HID. By default the level the panel had when it
+ * followed the RGB matrix at its default brightness, rounded up so no pixel
+ * comes out dimmer. */
+#ifndef LED_MATRIX_MODULE_BRIGHTNESS
+#    define LED_MATRIX_MODULE_BRIGHTNESS ((RGB_MATRIX_DEFAULT_VAL * 255 + RGB_MATRIX_MAXIMUM_BRIGHTNESS - 1) / RGB_MATRIX_MAXIMUM_BRIGHTNESS)
 #endif
 /* The panel is on the left half only. Drawing on the other half would
  * just hold its interrupts off for ~6 ms a frame. Define as 0 for a right panel. */
@@ -56,7 +62,7 @@
 #    define LED_MATRIX_MODULE_MOTION_USER_COUNT 0
 #endif
 #ifndef LED_MATRIX_MODULE_MOTION_STYLE // starting style, until one is picked and saved
-#    define LED_MATRIX_MODULE_MOTION_STYLE BKLM_MOTION_SPARKS
+#    define LED_MATRIX_MODULE_MOTION_STYLE BKLM_MOTION_COMET
 #endif
 /* 1: the animation keeps running, calmly, while the ball is still, in place of
  * the duck (the layer stack still shows over it while a layer is held).
@@ -85,6 +91,14 @@
 #endif
 #ifndef LED_MATRIX_MODULE_MOTION_MIN_SPEED // counts/s below which the direction is kept
 #    define LED_MATRIX_MODULE_MOTION_MIN_SPEED 40
+#endif
+/* A still ball wakes the animation only after this many counts (|dx| + |dy|)
+ * with no gap over WAKE_MS, so typing jostling the ball doesn't trigger it. */
+#ifndef LED_MATRIX_MODULE_MOTION_WAKE_COUNTS
+#    define LED_MATRIX_MODULE_MOTION_WAKE_COUNTS 40
+#endif
+#ifndef LED_MATRIX_MODULE_MOTION_WAKE_MS
+#    define LED_MATRIX_MODULE_MOTION_WAKE_MS 250
 #endif
 #ifndef LED_MATRIX_MODULE_MOTION_PREVIEW_MS // after LED_MATRIX_ANIMATION_NEXT, play the new style this long
 #    define LED_MATRIX_MODULE_MOTION_PREVIEW_MS 1000

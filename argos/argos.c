@@ -2,7 +2,7 @@
  * Copyright 2026 Quentin LEBASTARD <bstkbd@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Publicw License as published by
+ * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 2 of the License, or
  * (at your option) any later version.
  *
@@ -23,15 +23,13 @@
 #include "argos_rgb.h"
 
 #include "eeconfig.h"
-#include "eeprom.h"
 #include "keymap_introspection.h"
 #include "introspection.h"
-#include "nvm_eeprom_eeconfig_internal.h"
-#include "nvm_eeprom_via_internal.h"
 #include "print.h"
 #include "quantum.h"
 #include "raw_hid.h"
 #include "transactions.h"
+#include "usb_device_state.h"
 #include "version.h"
 #include "via.h"
 #include <stdlib.h>
@@ -42,7 +40,29 @@
 #include "bk_pointing_device.h"
 #endif
 
-ASSERT_COMMUNITY_MODULES_MIN_API_VERSION(1, 0, 0);
+#ifdef COMMUNITY_MODULE_BK_COACH_ENABLE
+#include "bk_coach.h"
+#endif
+
+#ifdef COMMUNITY_MODULE_BK_LED_MATRIX_ENABLE
+#include "led_matrix_config.h"
+#endif
+
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+#include "bk_radimenu.h"
+#endif
+
+#ifdef COMMUNITY_MODULE_BK_USER_SETTINGS_ENABLE
+#include "bk_user_settings.h"
+#endif
+
+ASSERT_COMMUNITY_MODULES_MIN_API_VERSION(1, 1, 3); // 1.1.3 for module datablocks
+
+// The datablock layout in post_config.h uses literal sizes.
+_Static_assert(sizeof(argos_config_t) == ARGOS_SIZE_CONFIG, "update ARGOS_SIZE_CONFIG");
+_Static_assert(sizeof(argos_combo_t) == ARGOS_SIZE_COMBO, "update ARGOS_SIZE_COMBO");
+_Static_assert(sizeof(argos_td_entry_t) == ARGOS_SIZE_TAP_DANCE, "update ARGOS_SIZE_TAP_DANCE");
+_Static_assert(sizeof(argos_rgb_t) == ARGOS_SIZE_RGB_MATRIX_KEY_DATA, "update ARGOS_SIZE_RGB_MATRIX_KEY_DATA");
 
 // Magic position for keycode execution
 #define ARGOS_MATRIX_MAGIC 240
@@ -56,28 +76,6 @@ uint16_t g_argos_magic_keycode_override = 0;
 
 argos_config_t argos_config;
 
-// Internal EEPROM access functions - uses eeconfig_kb_datablock
-// TODO does this mess with the dilemma screen configuration? It should not
-__attribute__((weak)) void argos_read_eeprom(uint16_t offset, void* buf,
-    uint16_t size) {
-    void* ee_start =
-        (void*)(uintptr_t)(DYNAMIC_KEYMAP_EEPROM_MAX_ADDR + offset);
-    void* ee_end =
-        (void*)(uintptr_t)(DYNAMIC_KEYMAP_EEPROM_MAX_ADDR +
-            MIN(ARGOS_EEPROM_SIZE_CALC, offset + size));
-    eeprom_read_block(buf, ee_start, ee_end - ee_start);
-}
-
-__attribute__((weak)) void argos_write_eeprom(uint16_t offset, const void* buf,
-    uint16_t size) {
-    void* ee_start =
-        (void*)(uintptr_t)(DYNAMIC_KEYMAP_EEPROM_MAX_ADDR + offset);
-    void* ee_end =
-        (void*)(uintptr_t)(DYNAMIC_KEYMAP_EEPROM_MAX_ADDR +
-            MIN(ARGOS_EEPROM_SIZE_CALC, offset + size));
-    eeprom_update_block(buf, ee_start, ee_end - ee_start);
-}
-
 /*
     To make migrating from QMK as easy as possible, on first load we copy
     over the combos. QMK does not store combos in eeprom, so we have to load them using
@@ -86,7 +84,7 @@ __attribute__((weak)) void argos_write_eeprom(uint16_t offset, const void* buf,
 */
 void keyboard_post_init_argos(void) {
     // Read configuration from eeprom
-    argos_read_eeprom(ARGOS_OFFSET_CONFIG, &argos_config, sizeof(argos_config));
+    eeconfig_read_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
     if (!argos_config.has_copied_qmk_config) {
         // this is our first load ever
         argos_combos_copy_from_QMK();
@@ -97,8 +95,7 @@ void keyboard_post_init_argos(void) {
         argos_config.global_combo_term = COMBO_TERM;
         argos_config.flow_tap_term = FLOW_TAP_TERM;
         argos_config.quick_tap_term = QUICK_TAP_TERM;
-        argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-            sizeof(argos_config));
+        eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
 #if defined(RGBLIGHT_ENABLE) || defined(RGB_MATRIX_ENABLE)
         argos_rgb_init();
 #endif
@@ -109,7 +106,8 @@ void keyboard_post_init_argos(void) {
 #if defined(RGBLIGHT_ENABLE) || defined(RGB_MATRIX_ENABLE)
     argos_rgb_load_from_eeprom();
     // for rgb sync, needed for propagating changes
-    transaction_register_rpc(RPC_ID_RGB_SYNC, rgb_sync_handler);
+    transaction_register_rpc(RPC_ID_RGB_SYNC, argos_rgb_sync_handler);
+    transaction_register_rpc(RPC_ID_RGB_INDICATORS_SYNC, argos_rgb_indicators_sync_handler);
 #endif
 }
 
@@ -155,8 +153,7 @@ bool argos_handle_command(uint8_t* data, uint8_t length) {
 
         case argos_id_set_welcome_message_displayed: {
             argos_config.has_displayed_welcome_message = command_data[0];
-            argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-                sizeof(argos_config));
+            eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
             send_data = true;
             break;
         }
@@ -178,24 +175,21 @@ bool argos_handle_command(uint8_t* data, uint8_t length) {
 
         case argos_id_set_global_tapping_term: {
             argos_config.global_tapping_term = command_data[0] << 8 | command_data[1];
-            argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-                sizeof(argos_config));
+            eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
             send_data = true;
             break;
         }
 
         case argos_id_set_global_combo_term: {
             argos_config.global_combo_term = command_data[0] << 8 | command_data[1];
-            argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-                sizeof(argos_config));
+            eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
             send_data = true;
             break;
         }
 
         case argos_id_set_theme_id: {
             argos_config.themeId = command_data[0];
-            argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-                sizeof(argos_config));
+            eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
             send_data = true;
             break;
         }
@@ -407,6 +401,85 @@ bool argos_handle_command(uint8_t* data, uint8_t length) {
 
 #endif // BK_HAS_POINTING_DEVICE
 
+#ifdef COMMUNITY_MODULE_BK_COACH_ENABLE
+        case argos_id_coach: {
+            send_data = bk_coach_dispatch_command(command_data);
+            break;
+        }
+#endif // COMMUNITY_MODULE_BK_COACH_ENABLE
+
+#ifdef COMMUNITY_MODULE_BK_LED_MATRIX_ENABLE
+        case argos_id_led_matrix: {
+            send_data = bklm_dispatch_command(command_data);
+            break;
+        }
+#endif // COMMUNITY_MODULE_BK_LED_MATRIX_ENABLE
+
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+        case argos_id_radial: {
+            send_data = bk_radimenu_dispatch_command(command_data);
+            break;
+        }
+#endif // COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+
+#ifdef COMMUNITY_MODULE_BK_USER_SETTINGS_ENABLE
+        case argos_id_user: {
+            send_data = bk_user_settings_dispatch_command(command_data);
+            break;
+        }
+#endif // COMMUNITY_MODULE_BK_USER_SETTINGS_ENABLE
+
+        // [sub, layer, 16-byte name]. Get and set both reply with the stored
+        // name, so the webapp sees what was saved. Out-of-range layers read as "".
+        case argos_id_layer_name: {
+            uint8_t  layer  = command_data[1];
+            uint8_t *name   = &command_data[2];
+            uint16_t offset = ARGOS_OFFSET_LAYER_NAMES + layer * ARGOS_SIZE_LAYER_NAME;
+            if (layer < DYNAMIC_KEYMAP_LAYER_COUNT) {
+                if (command_data[0] == argos_id_layer_name_set) {
+                    eeconfig_update_argos_datablock(name, offset, ARGOS_SIZE_LAYER_NAME);
+                }
+                eeconfig_read_argos_datablock(name, offset, ARGOS_SIZE_LAYER_NAME);
+            } else {
+                memset(name, 0, ARGOS_SIZE_LAYER_NAME);
+            }
+            send_data = true;
+            break;
+        }
+
+#if defined(RGBLIGHT_ENABLE) || defined(RGB_MATRIX_ENABLE)
+        // [sub, enabled]. Set replies with the stored value.
+        case argos_id_rgb_indicators: {
+            if (command_data[0] == argos_id_rgb_indicators_caps_lock_set) {
+                argos_rgb_set_caps_lock_indicator(command_data[1]);
+            }
+            command_data[1] = !argos_config.caps_lock_indicator_off;
+            send_data       = true;
+            break;
+        }
+#endif
+
+        // forward keycode assignment to the webapp
+        // [batch, last, count, first keycode u16, names NUL-separated]. The webapp
+        // asks batch 0, 1, ... until last. A module fills only its own range.
+        case argos_id_keycodes: {
+            uint8_t batch   = command_data[0];
+            command_data[1] = batch >= argos_keycode_batch_end - 1;
+            command_data[2] = 0;
+#ifdef BK_HAS_POINTING_DEVICE
+            if (batch >= argos_keycode_batch_pointing && batch < argos_keycode_batch_radial) {
+                bkpd_keycode_batch(batch - argos_keycode_batch_pointing, &command_data[2]);
+            }
+#endif
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+            if (batch >= argos_keycode_batch_radial && batch < argos_keycode_batch_end) {
+                bk_radimenu_keycode_batch(batch - argos_keycode_batch_radial, &command_data[2]);
+            }
+#endif
+            send_data = true;
+            break;
+        }
+
         default:
             return false;
     }
@@ -429,6 +502,22 @@ bool via_command_kb(uint8_t* data, uint8_t length) {
         return false;
     }
     return false;
+}
+
+// A USB reset means the host has to opt in to pushes again. Suspend (a
+// separate state) leaves them on: they are just skipped while nobody reads.
+// Lives here because QMK has no module hook for it and only one module can
+// define the _kb function.
+void notify_usb_device_state_change_kb(struct usb_device_state usb_device_state) {
+    if (usb_device_state.configure_state == USB_DEVICE_STATE_INIT) {
+#ifdef COMMUNITY_MODULE_BK_COACH_ENABLE
+        bk_coach_stop_pip();
+#endif
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+        bk_radimenu_stop_live();
+#endif
+    }
+    notify_usb_device_state_change_user(usb_device_state);
 }
 
 // process special layer keycodes
@@ -535,8 +624,7 @@ bool argos_dispatch_command_terms(uint8_t* command_id, uint8_t* command_data) {
         }
         case argos_id_term_flow_tap_set: {
             argos_config.flow_tap_term = (command_data[0] << 8) | command_data[1];
-            argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-                sizeof(argos_config));
+            eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
             break;
         }
         case argos_id_term_quick_tap_get: {
@@ -546,8 +634,7 @@ bool argos_dispatch_command_terms(uint8_t* command_id, uint8_t* command_data) {
         }
         case argos_id_term_quick_tap_set: {
             argos_config.quick_tap_term = (command_data[0] << 8) | command_data[1];
-            argos_write_eeprom(ARGOS_OFFSET_CONFIG, &argos_config,
-                sizeof(argos_config));
+            eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
             break;
         }
         default:
@@ -556,6 +643,27 @@ bool argos_dispatch_command_terms(uint8_t* command_id, uint8_t* command_data) {
     }
 
     return true;
+}
+
+// Packs whole names into the 25 bytes left in the reply. Earlier batches are
+// packed (and overwritten) first to find where this one starts, so no state is kept.
+void argos_pack_keycode_names(uint8_t batch, uint16_t first, const char *const names[], uint8_t count, uint8_t *data) {
+    uint8_t *names_end = &data[28]; // data starts at reply byte 4 of 32
+    uint8_t  start     = 0;
+    uint8_t  end       = 0;
+    for (uint8_t b = 0; b <= batch; b++) {
+        start      = end;
+        uint8_t *p = &data[3];
+        while (end < count && p + strlen(names[end]) + 1 <= names_end) {
+            uint8_t len = strlen(names[end]) + 1;
+            memcpy(p, names[end], len);
+            p += len;
+            end++;
+        }
+    }
+    data[0] = end - start;
+    data[1] = (first + start) >> 8;
+    data[2] = first + start;
 }
 
 // Custom flow tap term management

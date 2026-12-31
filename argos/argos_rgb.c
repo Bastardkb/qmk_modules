@@ -5,6 +5,9 @@
 #ifdef COMMUNITY_MODULE_BK_POINTING_DEVICE_ENABLE
 #    include "bk_pointing_device.h"
 #endif
+#ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+#    include "bk_radimenu.h"
+#endif
 
 #if defined(RGBLIGHT_ENABLE) || defined(RGB_MATRIX_ENABLE)
 
@@ -30,11 +33,11 @@ void argos_rgb_init(void) {
         }
     }
 
-    argos_write_eeprom(ARGOS_OFFSET_RGB_MATRIX, argos_rgb_entries, sizeof(argos_rgb_entries));
+    eeconfig_update_argos_datablock(argos_rgb_entries, ARGOS_OFFSET_RGB_MATRIX, sizeof(argos_rgb_entries));
 }
 
 void argos_rgb_load_from_eeprom(void) {
-    argos_read_eeprom(ARGOS_OFFSET_RGB_MATRIX, argos_rgb_entries, sizeof(argos_rgb_entries));
+    eeconfig_read_argos_datablock(argos_rgb_entries, ARGOS_OFFSET_RGB_MATRIX, sizeof(argos_rgb_entries));
 }
 
 /*
@@ -74,6 +77,12 @@ void argos_rgb_caps_lock_indicator_enable(uint8_t led_min, uint8_t led_max){
 
 // Layer state indicator
 bool rgb_matrix_indicators_advanced_argos(uint8_t led_min, uint8_t led_max) {
+#    ifdef COMMUNITY_MODULE_BK_RADIMENU_ENABLE
+    // An open radial menu owns the LEDs.
+    if (bk_radimenu_rgb_indicators(led_min, led_max)) {
+        return true;
+    }
+#    endif
 #    ifdef COMMUNITY_MODULE_BK_POINTING_DEVICE_ENABLE
     // if the pointing module is already changing the DPI settings, it will handle custom RGB indicators
     if (bkpd_is_changing_dpi_settings()) {
@@ -86,7 +95,7 @@ bool rgb_matrix_indicators_advanced_argos(uint8_t led_min, uint8_t led_max) {
 #    endif
 
     // caps locks
-    if (host_keyboard_led_state().caps_lock == true) {
+    if (host_keyboard_led_state().caps_lock && !argos_config.caps_lock_indicator_off) {
         argos_rgb_caps_lock_indicator_enable(led_min, led_max);
         return true;
     }
@@ -160,13 +169,17 @@ void argos_rgb_set_led_at_position(uint8_t layer, uint8_t row, uint8_t col, uint
 }
 
 void argos_rgb_handle_set_led_at_position(uint16_t keyIndex, uint8_t r, uint8_t g, uint8_t b, bool passthrough, bool on, bool custom) {
+    // keyIndex comes from the webapp or the other half.
+    if (keyIndex >= ARGOS_RGB_MATRIX_ENTRIES) {
+        return;
+    }
     argos_rgb_entries[keyIndex] = (argos_rgb_t){r, g, b, passthrough, on, custom};
     // TODO this is a lot of writes potentially
-    argos_write_eeprom(ARGOS_OFFSET_RGB_MATRIX + keyIndex * sizeof(argos_rgb_t), &argos_rgb_entries[keyIndex], sizeof(argos_rgb_t));
+    eeconfig_update_argos_datablock(&argos_rgb_entries[keyIndex], ARGOS_OFFSET_RGB_MATRIX + keyIndex * sizeof(argos_rgb_t), sizeof(argos_rgb_t));
 }
 
 // secondary side
-void rgb_sync_handler(uint8_t initiator2target_buffer_size, const void *initiator2target_buffer, uint8_t target2initiator_buffer_size, void *target2initiator_buffer) {
+void argos_rgb_sync_handler(uint8_t initiator2target_buffer_size, const void *initiator2target_buffer, uint8_t target2initiator_buffer_size, void *target2initiator_buffer) {
     if (!is_keyboard_master()) {
         // TODO check data size
         uint16_t *data        = (uint16_t *)initiator2target_buffer;
@@ -181,11 +194,70 @@ void rgb_sync_handler(uint8_t initiator2target_buffer_size, const void *initiato
     }
 }
 
+// -------------------------------------------------------
+// Caps lock indicator
+// -------------------------------------------------------
+
+static void argos_rgb_store_caps_lock_indicator(bool on) {
+    argos_config.caps_lock_indicator_off = !on;
+    eeconfig_update_argos_datablock(&argos_config, ARGOS_OFFSET_CONFIG, sizeof(argos_config));
+}
+
+// Master side. Each half draws its own caps lock LEDs, so the other half needs the toggle too.
+void argos_rgb_set_caps_lock_indicator(bool on) {
+    argos_rgb_store_caps_lock_indicator(on);
+    uint8_t data = on;
+    transaction_rpc_send(RPC_ID_RGB_INDICATORS_SYNC, sizeof(data), &data);
+}
+
+// secondary side
+void argos_rgb_indicators_sync_handler(uint8_t initiator2target_buffer_size, const void *initiator2target_buffer, uint8_t target2initiator_buffer_size, void *target2initiator_buffer) {
+    argos_rgb_store_caps_lock_indicator(*(const uint8_t *)initiator2target_buffer);
+}
+
 // TODO function that reads the whole LED "keymap", just like the regular keymap. It means buffering etc :( my favourite
 
 void argos_rgb_get_led_at_position(argos_rgb_t *entry, uint8_t layer, uint8_t index, uint8_t offset) {
-    uint16_t baseIndex = layer * RGBLIGHT_LED_COUNT;
-    *entry             = argos_rgb_entries[baseIndex + index + offset];
+    uint16_t keyIndex = layer * RGBLIGHT_LED_COUNT + index + offset;
+    *entry            = keyIndex < ARGOS_RGB_MATRIX_ENTRIES ? argos_rgb_entries[keyIndex] : (argos_rgb_t){0};
 }
 
-#endif
+// Idle timeout. Runs on the master only: brightness and on/off reach the other half via RGB_MATRIX_SPLIT.
+static enum { LEDS_AWAKE, LEDS_DIMMED, LEDS_OFF } leds_state;
+static uint8_t awake_val; // brightness before dimming
+
+static void argos_rgb_wake(void) {
+    rgb_matrix_sethsv_noeeprom(rgb_matrix_get_hue(), rgb_matrix_get_sat(), awake_val);
+    if (leds_state == LEDS_OFF) {
+        rgb_matrix_enable_noeeprom();
+    }
+    leds_state = LEDS_AWAKE;
+}
+
+void housekeeping_task_argos(void) {
+    if (!is_keyboard_master()) {
+        return;
+    }
+    const uint32_t idle = last_input_activity_elapsed();
+
+    if (idle > ARGOS_LED_OFF_MS) {
+        if (leds_state == LEDS_DIMMED) {
+            rgb_matrix_disable_noeeprom();
+            leds_state = LEDS_OFF;
+        }
+    }
+    else if(idle > ARGOS_LED_DIM_MS){
+        if(leds_state == LEDS_AWAKE) {
+            awake_val = rgb_matrix_get_val();
+            rgb_matrix_sethsv_noeeprom(rgb_matrix_get_hue(), rgb_matrix_get_sat(), awake_val / 2);
+            leds_state = LEDS_DIMMED;
+        }
+    }
+    else{
+        if(leds_state != LEDS_AWAKE){
+            argos_rgb_wake();
+        }
+    }
+}
+
+#endif // end of RGBLIGHT_ENABLE || RGB_MATRIX_ENABLE

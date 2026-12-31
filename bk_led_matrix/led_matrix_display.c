@@ -3,6 +3,7 @@
 
 #include QMK_KEYBOARD_H
 
+#include "led_matrix_config.h"
 #include "led_matrix_display.h"
 
 ASSERT_COMMUNITY_MODULES_MIN_API_VERSION(1, 0, 0);
@@ -118,7 +119,7 @@ void bklm_show(const RGB *pixels) {
         return;
     }
 
-    const uint8_t brightness = rgb_matrix_get_val();
+    const uint8_t brightness = bklm_brightness();
 
     for (uint8_t y = 0; y < BKLM_ROWS; y++) {
         for (uint8_t x = 0; x < BKLM_COLS; x++) {
@@ -128,9 +129,9 @@ void bklm_show(const RGB *pixels) {
             dst[0] = src->g;
             dst[1] = src->r;
             dst[2] = src->b;
-            dst[0]   = (dst[0] * brightness) / RGB_MATRIX_MAXIMUM_BRIGHTNESS / BKLM_MAX_BRIGHTNESS_DIVISOR / bklm_idle_brightness_divisor;
-            dst[1]   = (dst[1] * brightness) / RGB_MATRIX_MAXIMUM_BRIGHTNESS / BKLM_MAX_BRIGHTNESS_DIVISOR / bklm_idle_brightness_divisor;
-            dst[2]   = (dst[2] * brightness) / RGB_MATRIX_MAXIMUM_BRIGHTNESS / BKLM_MAX_BRIGHTNESS_DIVISOR / bklm_idle_brightness_divisor;
+            dst[0]   = (dst[0] * brightness) / 255 / BKLM_MAX_BRIGHTNESS_DIVISOR / bklm_idle_brightness_divisor;
+            dst[1]   = (dst[1] * brightness) / 255 / BKLM_MAX_BRIGHTNESS_DIVISOR / bklm_idle_brightness_divisor;
+            dst[2]   = (dst[2] * brightness) / 255 / BKLM_MAX_BRIGHTNESS_DIVISOR / bklm_idle_brightness_divisor;
         }
     }
 

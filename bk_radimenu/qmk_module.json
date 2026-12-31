@@ -1,0 +1,15 @@
+{
+    "module_name": "Radial Menu",
+    "maintainer": "Bastard Keyboards",
+    "license": "GPL-2.0-or-later",
+    "keycodes": [
+        {"key": "RADIAL1"},
+        {"key": "RADIAL2"},
+        {"key": "RADIAL3"},
+        {"key": "RADIAL4"},
+        {"key": "RADIAL5"},
+        {"key": "RADIAL6"},
+        {"key": "RADIAL7"},
+        {"key": "RADIAL8"}
+    ]
+}

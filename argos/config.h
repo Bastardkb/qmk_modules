@@ -43,10 +43,14 @@
 #define WEAR_LEVELING_LOGICAL_SIZE 65536
 #define WEAR_LEVELING_BACKING_SIZE (WEAR_LEVELING_LOGICAL_SIZE * 4)
 
-#ifdef COMMUNITY_MODULE_BK_LED_MATRIX_ENABLE
-    #define SPLIT_TRANSACTION_IDS_KB RPC_ID_RGB_SYNC, RPC_ID_LED_MATRIX_SYNC
-#else
-    #define SPLIT_TRANSACTION_IDS_KB RPC_ID_RGB_SYNC
+// IDs are numbered by their position in this list: only ever append, so both
+// halves agree even when they run different module sets.
+#define SPLIT_TRANSACTION_IDS_KB RPC_ID_RGB_SYNC, RPC_ID_LED_MATRIX_SYNC, PUT_BK_SPLIT_FLASH, RPC_ID_RADIAL_SYNC, RPC_ID_SYNC_GUARD, RPC_ID_RGB_INDICATORS_SYNC
+
+// Keep both the transaction layout and shared-memory layout identical when
+// optional modules such as bk_led_matrix are added on only one half.
+#ifndef SPLIT_MODS_ENABLE
+#    define SPLIT_MODS_ENABLE
 #endif
 
 #if defined(POINTING_DEVICE_DRIVER_pmw3360) || defined(POINTING_DEVICE_DRIVER_digitizer) || defined(POINTING_DEVICE_DRIVER_cirque_pinnacle_spi)
@@ -58,4 +62,12 @@
 #endif
 #ifndef SPLIT_LED_STATE_ENABLE
 #define SPLIT_LED_STATE_ENABLE
+#endif
+
+// RGB matrix idle timeout: dim to half brightness, then off. Any input restores it.
+#ifndef ARGOS_LED_DIM_MS
+#    define ARGOS_LED_DIM_MS 300000 // 5 min
+#endif
+#ifndef ARGOS_LED_OFF_MS
+#    define ARGOS_LED_OFF_MS 1800000 // 30 min
 #endif

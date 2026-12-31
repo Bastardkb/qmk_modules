@@ -24,3 +24,13 @@ uint8_t bklm_layer_anim_user(uint8_t layer);
 /* Paints the held layer's animation. False on the base layer, or when the
  * layer has no animation (then the layer stack shows instead). */
 bool bklm_draw_layer_anim(RGB *pixels);
+
+/* The painters, one per led_matrix_layer_anim_*.c: c is the layer colour, now
+ * the frame time, dt the ms since the last frame. All share one signature for
+ * the dispatch table, so some ignore c, now or dt. */
+void bklm_layer_anim_gear(RGB *pixels, RGB c, uint32_t now, uint32_t dt);
+void bklm_layer_anim_navarrow(RGB *pixels, RGB c, uint32_t now, uint32_t dt);
+void bklm_layer_anim_equalizer(RGB *pixels, RGB c, uint32_t now, uint32_t dt);
+void bklm_layer_anim_hand(RGB *pixels, RGB c, uint32_t now, uint32_t dt);
+void bklm_layer_anim_digits(RGB *pixels, RGB c, uint32_t now, uint32_t dt);
+void bklm_layer_anim_math(RGB *pixels, RGB c, uint32_t now, uint32_t dt);

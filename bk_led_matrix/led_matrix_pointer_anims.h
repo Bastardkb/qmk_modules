@@ -18,3 +18,8 @@ bool bklm_pointer_anim_active(uint8_t mode);
 /* Paints the mode's animation: a scroll wheel turning with the scroll for drag-scroll,
  * a scope tracking a target for sniping. False for other modes. */
 bool bklm_pointer_anim_paint(RGB *pixels, uint8_t mode);
+
+/* The painters, one per led_matrix_pointer_anim_*.c: mx, my are the motion
+ * since the last frame (report coords), fresh the first frame in the mode. */
+void bklm_pointer_anim_dragscroll(RGB *pixels, int32_t mx, int32_t my, uint32_t dt, bool fresh);
+void bklm_pointer_anim_scope(RGB *pixels, int32_t mx, int32_t my, uint32_t dt, bool fresh);

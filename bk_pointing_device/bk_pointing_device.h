@@ -73,6 +73,7 @@ typedef union {
 
 // TODO get rid of unused functions here
 bool bkpd_dispatch_command(uint8_t *command_id, uint8_t *command_data);
+void bkpd_keycode_batch(uint8_t batch, uint8_t *data); // Argos keycode discovery, batch relative to its range
 void bkpd_build_pointing_device_info_command_data(uint8_t *command_data);
 void keyboard_post_init_bk_pointing_device(void);
 void bkpd_set_auto_mouse_layer_enabled(bool enabled);

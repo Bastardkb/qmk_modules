@@ -215,16 +215,14 @@ void argos_tap_dance_load_from_eeprom(uint8_t index) {
 // Reads a tap dance entry from EEPROM for the specified index.
 bool argos_tap_dance_read_eeprom(uint8_t index, argos_td_entry_t *entry) {
     if (index >= ARGOS_TAP_DANCE_ENTRIES) return false;
-    argos_read_eeprom(ARGOS_OFFSET_TAP_DANCE + index * sizeof(argos_td_entry_t),
-                       entry, sizeof(argos_td_entry_t));
+    eeconfig_read_argos_datablock(entry, ARGOS_OFFSET_TAP_DANCE + index * sizeof(argos_td_entry_t), sizeof(argos_td_entry_t));
     return true;
 }
 
 // Writes a tap dance entry to EEPROM at the specified index.
 bool argos_tap_dance_write_eeprom(uint8_t index, const argos_td_entry_t *entry) {
     if (index >= ARGOS_TAP_DANCE_ENTRIES) return false;
-    argos_write_eeprom(ARGOS_OFFSET_TAP_DANCE + index * sizeof(argos_td_entry_t),
-                       entry, sizeof(argos_td_entry_t));
+    eeconfig_update_argos_datablock(entry, ARGOS_OFFSET_TAP_DANCE + index * sizeof(argos_td_entry_t), sizeof(argos_td_entry_t));
     return true;
 }
 

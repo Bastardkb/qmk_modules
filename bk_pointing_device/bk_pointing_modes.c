@@ -64,19 +64,19 @@ typedef struct {
 
 static pointing_mode_t modes[] = {
     {.id = MODE_NORMAL, .keycode = 0x0000, .process = NULL, .set_active = NULL, .invert_axis = NULL}, 
-    {.id = MODE_SNIPING, .keycode = 0x7E04, .process = NULL, .set_active = NULL, .invert_axis = NULL}, 
-    {.id = MODE_DRAGSCROLL, .keycode = 0x7E06, .process = bkpd_mode_dragscroll_process, .set_active = NULL, .invert_axis = NULL},
-     {.id = MODE_CURSOR, .keycode = 0x7E08, .process = bkpd_mode_cursor_process, .set_active = NULL, .invert_axis = NULL},
-     {.id = MODE_BRIGHTNESS, .keycode = 0x7E0A, .process = bkpd_mode_brightness_process, .set_active = NULL, .invert_axis = NULL},
-     {.id = MODE_ZOOM, .keycode = 0x7E0C, .process = bkpd_mode_zoom_process, .set_active = NULL, .invert_axis = NULL},
-     {.id = MODE_VOLUME, .keycode = 0x7E0E, .process = bkpd_mode_volume_process, .set_active = NULL, .invert_axis = NULL},
-     {.id = MODE_TAB_SWITCH, .keycode = 0x7E10, .process = bkpd_mode_tab_switch_process, .set_active = NULL, .invert_axis = NULL},
-     {.id = MODE_HISTORY, .keycode = 0x7E12, .process = bkpd_mode_history_process, .set_active = NULL, .invert_axis = NULL},
-    {.id = MODE_CUSTOM1, .keycode = 0x7E14, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
-    {.id = MODE_CUSTOM2, .keycode = 0x7E16, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
-    {.id = MODE_CUSTOM3, .keycode = 0x7E18, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
-    {.id = MODE_CUSTOM4, .keycode = 0x7E1A, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
-    {.id = MODE_CUSTOM5, .keycode = 0x7E1C, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
+    {.id = MODE_SNIPING, .keycode = SNIPING, .process = NULL, .set_active = NULL, .invert_axis = NULL}, 
+    {.id = MODE_DRAGSCROLL, .keycode = DRGSCRL, .process = bkpd_mode_dragscroll_process, .set_active = NULL, .invert_axis = NULL},
+     {.id = MODE_CURSOR, .keycode = CURSOR, .process = bkpd_mode_cursor_process, .set_active = NULL, .invert_axis = NULL},
+     {.id = MODE_BRIGHTNESS, .keycode = PBRIGHT, .process = bkpd_mode_brightness_process, .set_active = NULL, .invert_axis = NULL},
+     {.id = MODE_ZOOM, .keycode = PZOOM, .process = bkpd_mode_zoom_process, .set_active = NULL, .invert_axis = NULL},
+     {.id = MODE_VOLUME, .keycode = PVOLUME, .process = bkpd_mode_volume_process, .set_active = NULL, .invert_axis = NULL},
+     {.id = MODE_TAB_SWITCH, .keycode = PTABS, .process = bkpd_mode_tab_switch_process, .set_active = NULL, .invert_axis = NULL},
+     {.id = MODE_HISTORY, .keycode = PHIST, .process = bkpd_mode_history_process, .set_active = NULL, .invert_axis = NULL},
+    {.id = MODE_CUSTOM1, .keycode = PCUSTOM1, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
+    {.id = MODE_CUSTOM2, .keycode = PCUSTOM2, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
+    {.id = MODE_CUSTOM3, .keycode = PCUSTOM3, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
+    {.id = MODE_CUSTOM4, .keycode = PCUSTOM4, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
+    {.id = MODE_CUSTOM5, .keycode = PCUSTOM5, .process = bkpd_mode_custom_process, .set_active = NULL, .invert_axis = NULL},
 };
 
 static pointing_mode_t *active_mode = &modes[0]; // reset on keyboard connection
